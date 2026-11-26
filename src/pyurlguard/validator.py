@@ -178,7 +178,10 @@ def validate_url(url: str, policy: Optional[GuardPolicy] = None) -> ValidatedUrl
         parts = urlsplit(url)
         hostname = parts.hostname
     except ValueError as exc:
-        raise _reject("malformed_url", str(exc), url)
+        msg = str(exc)
+        if "IPv4 or IPv6" in msg or "Invalid IPv6" in msg:
+            raise _reject("malformed_host", msg, url)
+        raise _reject("malformed_url", msg, url)
 
     if not parts.netloc:
         raise _reject("host_missing", "URL has no authority component", url)
