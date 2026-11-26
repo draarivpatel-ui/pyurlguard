@@ -29,6 +29,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/draarivpatel-ui/pyurlguard"
+Repository = "https://github.com/draarivpatel-ui/pyurlguard"
+Issues = "https://github.com/draarivpatel-ui/pyurlguard/issues"
+
 [project.scripts]
 pyurlguard = "pyurlguard.cli:main"
 
