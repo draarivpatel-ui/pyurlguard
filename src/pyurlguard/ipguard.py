@@ -20,6 +20,7 @@ __all__ = [
     "TEREDO",
     "NAT64",
     "NAT64_LOCAL",
+    "IPV4_TRANSLATED",
     "classify_ip",
     "embedded_ipv4",
     "classify_hostname",
@@ -71,6 +72,7 @@ SIX_TO_FOUR = ipaddress.IPv6Network("2002::/16")
 TEREDO = ipaddress.IPv6Network("2001::/32")
 NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
 NAT64_LOCAL = ipaddress.IPv6Network("64:ff9b:1::/48")
+IPV4_TRANSLATED = ipaddress.IPv6Network("::ffff:0:0:0/96")
 
 #: (network, category) pairs, ordered from most specific to least specific.
 IPV4_RULES: Tuple[Tuple[ipaddress.IPv4Network, str], ...] = (
@@ -102,12 +104,12 @@ IPV6_RULES: Tuple[Tuple[ipaddress.IPv6Network, str], ...] = (
     (ipaddress.IPv6Network("100::/64"), "discard"),
     (ipaddress.IPv6Network("2001::/32"), "teredo"),
     (ipaddress.IPv6Network("2002::/16"), "six_to_four"),
-    (ipaddress.IPv6Network("64:ff9b::/96"), "nat64"),
-    (ipaddress.IPv6Network("64:ff9b:1::/48"), "nat64_local"),
+    (NAT64, "nat64"),
+    (NAT64_LOCAL, "nat64_local"),
     # IPv4 mapped addresses (::ffff:0:0/96) are deliberately absent: they are
     # judged by their embedded IPv4 address so that dual stack resolvers which
     # return mapped public addresses keep working.
-    (ipaddress.IPv6Network("::ffff:0:0:0/96"), "ipv4_translated"),
+    (IPV4_TRANSLATED, "ipv4_translated"),
 )
 
 #: Categories lifted by ``GuardPolicy.allow_private_networks``.
@@ -186,9 +188,12 @@ def parse_ipv4_legacy(host: str) -> Optional[ipaddress.IPv4Address]:
 def embedded_ipv4(address: ipaddress.IPv6Address) -> Tuple[Tuple[str, ipaddress.IPv4Address], ...]:
     """Return every IPv4 address tunnelled inside ``address``.
 
-    Covers IPv4 mapped (``::ffff:127.0.0.1``), 6to4 (``2002:7f00:1::``),
-    NAT64 (``64:ff9b::127.0.0.1``), and both the server and the bit inverted
-    client address of Teredo (``2001:0::/32``).
+    Covers IPv4 mapped (``::ffff:127.0.0.1``), IPv4 translated
+    (``::ffff:0:127.0.0.1``), 6to4 (``2002:7f00:1::``), NAT64
+    (``64:ff9b::127.0.0.1``), NAT64 local (``64:ff9b:1::127.0.0.1``), both
+    the server and the bit inverted client address of Teredo
+    (``2001:0::/32``), and the ISATAP interface identifier
+    (``...:5efe:127.0.0.1``).
     """
     found: List[Tuple[str, ipaddress.IPv4Address]] = []
     mapped = address.ipv4_mapped
@@ -201,10 +206,21 @@ def embedded_ipv4(address: ipaddress.IPv6Address) -> Tuple[Tuple[str, ipaddress.
         found.append(("nat64", ipaddress.IPv4Address(packed[12:16])))
     if address in NAT64_LOCAL:
         found.append(("nat64_local", ipaddress.IPv4Address(packed[12:16])))
+    if address in IPV4_TRANSLATED:
+        found.append(("ipv4_translated", ipaddress.IPv4Address(packed[12:16])))
     if address in TEREDO:
         found.append(("teredo_server", ipaddress.IPv4Address(packed[4:8])))
         inverted = bytes(byte ^ 0xFF for byte in packed[12:16])
         found.append(("teredo_client", ipaddress.IPv4Address(inverted)))
+    # ISATAP (RFC 5214) has no fixed prefix. The tunnel is identified by the
+    # interface identifier marker 0000:5efe or, with the universal/local bit
+    # set, 0200:5efe.
+    interface_id = packed[8:16]
+    if interface_id[2:4] == b"\x5e\xfe" and interface_id[0:2] in (
+        b"\x00\x00",
+        b"\x02\x00",
+    ):
+        found.append(("isatap", ipaddress.IPv4Address(interface_id[4:8])))
     return tuple(found)
 
 

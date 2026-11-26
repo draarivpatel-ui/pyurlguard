@@ -7,7 +7,9 @@ import ipaddress
 from dataclasses import dataclass, field, replace
 from typing import FrozenSet, Iterable, Optional, Tuple, Union
 
+from .errors import UrlGuardError
 from .ipguard import IPAddress, embedded_ipv4
+from .normalize import normalize_host
 
 __all__ = ["GuardPolicy", "DEFAULT_POLICY", "DEFAULT_PORTS"]
 
@@ -28,10 +30,46 @@ def _compile_cidrs(
 
 
 def _normalize_pattern(host: str) -> str:
-    host = host.strip().lower().rstrip(".")
-    if host.startswith("[") and host.endswith("]"):
-        host = host[1:-1]
-    return host
+    """Fold a configured host pattern into the canonical URL form.
+
+    Patterns must go through the same host pipeline as URLs. Without this
+    step a blocklist entry written as ``buecher.example`` in Unicode would
+    never match the punycode spelling a URL produces, and a legacy IPv4 or
+    an uncompressed IPv6 entry would never match the canonical literal.
+    Every one of those is a silent blocklist bypass.
+    """
+    if not isinstance(host, str):
+        raise ValueError("host patterns must be strings, got %r" % (host,))
+    pattern = host.strip()
+    if not pattern:
+        raise ValueError("host pattern must not be empty")
+    if pattern == "*":
+        return pattern
+    wildcard = pattern.startswith("*.")
+    if wildcard:
+        pattern = pattern[2:]
+        if not pattern:
+            raise ValueError("wildcard host pattern needs a suffix: %r" % (host,))
+    try:
+        folded = normalize_host(pattern).host
+    except UrlGuardError as exc:
+        raise ValueError("invalid host pattern %r: %s" % (host, exc.reason))
+    return "*." + folded if wildcard else folded
+
+
+def _fold_candidate(host: str) -> str:
+    """Canonicalise a host before comparing it with the configured patterns."""
+    if not isinstance(host, str):
+        return host
+    try:
+        return normalize_host(host).host
+    except UrlGuardError:
+        # Not a valid host on its own. Keep the previous best effort fold so
+        # a comparison fails closed instead of raising during validation.
+        candidate = host.strip().lower().rstrip(".")
+        if candidate.startswith("[") and candidate.endswith("]"):
+            candidate = candidate[1:-1]
+        return candidate
 
 
 @dataclass(frozen=True)
@@ -102,7 +140,9 @@ class GuardPolicy:
         """Check the allowlist. An empty allowlist means every host is allowed."""
         if self.allowed_hosts is None:
             return True
-        candidate = _normalize_pattern(host)
+        candidate = _fold_candidate(host)
+        if not isinstance(candidate, str):
+            return False
         for pattern in self.allowed_hosts:
             if pattern.startswith("*."):
                 if candidate.endswith(pattern[1:]) and candidate != pattern[2:]:
@@ -114,7 +154,9 @@ class GuardPolicy:
     def is_host_explicitly_blocked(self, host: str) -> bool:
         if not self.blocked_hosts:
             return False
-        candidate = _normalize_pattern(host)
+        candidate = _fold_candidate(host)
+        if not isinstance(candidate, str):
+            return False
         for pattern in self.blocked_hosts:
             if pattern.startswith("*."):
                 if candidate.endswith(pattern[1:]) and candidate != pattern[2:]:

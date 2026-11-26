@@ -211,6 +211,17 @@ def validate_url(url: str, policy: Optional[GuardPolicy] = None) -> ValidatedUrl
             url,
         )
 
+    # The blocklist applies to IP literals as well as names. Checking it only
+    # on the name path let a blocked_hosts entry such as "8.8.8.8" be
+    # silently ignored when the URL used the literal directly.
+    host_key = str(normalized.ip) if normalized.is_ip else normalized.host
+    if policy.is_host_explicitly_blocked(host_key):
+        raise _reject(
+            "host_blocked",
+            "host %r is on the policy blocklist" % (host_key,),
+            url,
+        )
+
     if normalized.is_ip:
         address = normalized.ip
         assert address is not None
@@ -228,12 +239,6 @@ def validate_url(url: str, policy: Optional[GuardPolicy] = None) -> ValidatedUrl
                 url,
             )
     else:
-        if policy.is_host_explicitly_blocked(normalized.host):
-            raise _reject(
-                "host_blocked",
-                "host %r is on the policy blocklist" % (normalized.host,),
-                url,
-            )
         verdict_name = classify_hostname(normalized.host)
         if verdict_name is not None:
             category, detail = verdict_name

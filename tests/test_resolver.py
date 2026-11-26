@@ -96,6 +96,13 @@ class SyncResolverTests(GuardTestCase):
             )
         self.assertEqual(caught.exception.code, "dns_invalid")
 
+    def test_non_iterable_answer_is_rejected(self):
+        for answer in (None, 7, object()):
+            resolver = fixed(answer)
+            with self.assertRaises(UrlGuardError) as caught:
+                resolve_and_validate("https://example.com/", resolver=resolver)
+            self.assertEqual(caught.exception.code, "dns_invalid")
+
     def test_gaierror_becomes_dns_failure(self):
         def resolver(host):
             raise socket.gaierror("no such host")
@@ -223,6 +230,38 @@ class AsyncResolverTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UrlGuardError) as caught:
             await resolve_and_validate_async("https://example.com/", resolver=resolver)
         self.assertEqual(caught.exception.code, "dns_empty")
+
+    async def test_async_gaierror_becomes_dns_failure(self):
+        async def resolver(host):
+            raise socket.gaierror("no such host")
+
+        with self.assertRaises(UrlGuardError) as caught:
+            await resolve_and_validate_async("https://example.com/", resolver=resolver)
+        self.assertEqual(caught.exception.code, "dns_failure")
+
+    async def test_async_os_error_becomes_dns_failure(self):
+        def resolver(host):
+            raise OSError("network down")
+
+        with self.assertRaises(UrlGuardError) as caught:
+            await resolve_and_validate_async("https://example.com/", resolver=resolver)
+        self.assertEqual(caught.exception.code, "dns_failure")
+
+    async def test_async_non_iterable_answer_is_rejected(self):
+        async def resolver(host):
+            return None
+
+        with self.assertRaises(UrlGuardError) as caught:
+            await resolve_and_validate_async("https://example.com/", resolver=resolver)
+        self.assertEqual(caught.exception.code, "dns_invalid")
+
+    async def test_async_url_guard_error_is_propagated(self):
+        async def resolver(host):
+            raise UrlGuardError("dns_failure", "custom failure")
+
+        with self.assertRaises(UrlGuardError) as caught:
+            await resolve_and_validate_async("https://example.com/", resolver=resolver)
+        self.assertEqual(caught.exception.reason, "custom failure")
 
     async def test_async_uses_executor_when_no_resolver(self):
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("1.0.0.1", 0))]):

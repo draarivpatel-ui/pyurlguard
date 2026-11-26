@@ -80,6 +80,15 @@ class IPv6EmbeddedIPv4Tests(GuardTestCase):
     def test_teredo_with_private_client_is_blocked(self):
         self.assertBlocked("https://[2001:0:4136:e378:8000:63bf:fffe:0201]/", "ip_blocked")
 
+    def test_isatap_with_private_client_is_blocked(self):
+        self.assertBlocked("https://[2001:4860::5efe:10.1.2.3]/", "ip_blocked")
+
+    def test_isatap_with_public_client_is_blocked(self):
+        self.assertBlocked("https://[2001:4860::5efe:8.8.8.8]/", "ip_blocked")
+
+    def test_isatap_with_universal_bit_is_blocked(self):
+        self.assertBlocked("https://[2001:4860::0200:5efe:8.8.8.8]/", "ip_blocked")
+
     def test_ipv4_mapped_address_cannot_bypass_blocked_cidr(self):
         policy = GuardPolicy(blocked_cidrs=("8.8.8.0/24",))
         self.assertBlocked("https://[::ffff:8.8.8.8]/", "cidr_blocked", policy)

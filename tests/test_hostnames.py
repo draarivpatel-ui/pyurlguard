@@ -171,6 +171,48 @@ class HostAllowlistTests(GuardTestCase):
         self.assertAllowed("https://cdn.good.com/", policy)
 
 
+class HostPatternCanonicalisationTests(GuardTestCase):
+    """Patterns are compared against canonical hosts, never raw spellings."""
+
+    def test_blocklist_unicode_pattern_blocks_punycode_url(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"bücher.example"}))
+        self.assertBlocked("https://xn--bcher-kva.example/", "host_blocked", policy)
+
+    def test_blocklist_unicode_wildcard_blocks_punycode_url(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"*.bücher.example"}))
+        self.assertBlocked("https://a.xn--bcher-kva.example/", "host_blocked", policy)
+
+    def test_blocklist_uncompressed_ipv6_blocks_canonical_url(self):
+        policy = GuardPolicy(
+            blocked_hosts=frozenset({"2606:4700:0:0:0:0:0:1111"})
+        )
+        self.assertBlocked("https://[2606:4700::1111]/", "host_blocked", policy)
+
+    def test_blocklist_legacy_ipv4_blocks_canonical_url(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"134744072"}))
+        self.assertBlocked("https://8.8.8.8/", "host_blocked", policy)
+
+    def test_blocklist_applies_to_ip_literal_urls(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"8.8.8.8"}))
+        self.assertBlocked("https://8.8.8.8/", "host_blocked", policy)
+
+    def test_blocklist_applies_to_ipv6_literal_urls(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"[2606:4700::1111]"}))
+        self.assertBlocked("https://[2606:4700::1111]/", "host_blocked", policy)
+
+    def test_allowlist_unicode_pattern_accepts_punycode_url(self):
+        policy = GuardPolicy(allowed_hosts=frozenset({"bücher.example"}))
+        self.assertAllowed(
+            "https://xn--bcher-kva.example/",
+            policy,
+            "https://xn--bcher-kva.example/",
+        )
+
+    def test_allowlist_legacy_ipv4_pattern_accepts_canonical_url(self):
+        policy = GuardPolicy(allowed_hosts=frozenset({"134744072"}))
+        self.assertAllowed("https://8.8.8.8/", policy)
+
+
 class UserInfoTests(GuardTestCase):
     def test_username_password_is_rejected(self):
         self.assertBlocked("https://user:pass@example.com/", "userinfo_not_allowed")

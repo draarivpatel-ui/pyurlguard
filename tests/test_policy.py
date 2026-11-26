@@ -87,6 +87,44 @@ class PolicyNormalisationTests(GuardTestCase):
         policy = GuardPolicy(blocked_hosts=frozenset({"EVIL.com"}))
         self.assertTrue(policy.is_host_explicitly_blocked("evil.com"))
 
+    def test_allowlist_unicode_pattern_is_folded_to_punycode(self):
+        policy = GuardPolicy(allowed_hosts=frozenset({"bücher.example"}))
+        self.assertTrue(policy.is_host_allowed("xn--bcher-kva.example"))
+
+    def test_blocklist_unicode_pattern_is_folded_to_punycode(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"bücher.example"}))
+        self.assertTrue(policy.is_host_explicitly_blocked("xn--bcher-kva.example"))
+
+    def test_blocklist_unicode_wildcard_is_folded_to_punycode(self):
+        policy = GuardPolicy(blocked_hosts=frozenset({"*.bücher.example"}))
+        self.assertTrue(policy.is_host_explicitly_blocked("a.xn--bcher-kva.example"))
+
+    def test_allowlist_legacy_ipv4_pattern_is_folded(self):
+        policy = GuardPolicy(allowed_hosts=frozenset({"134744072"}))
+        self.assertTrue(policy.is_host_allowed("8.8.8.8"))
+
+    def test_blocklist_uncompressed_ipv6_pattern_is_folded(self):
+        policy = GuardPolicy(
+            blocked_hosts=frozenset({"2606:4700:0:0:0:0:0:1111"})
+        )
+        self.assertTrue(policy.is_host_explicitly_blocked("2606:4700::1111"))
+
+    def test_non_string_allowlist_pattern_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            GuardPolicy(allowed_hosts=frozenset({1}))
+
+    def test_non_string_blocklist_pattern_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            GuardPolicy(blocked_hosts=frozenset({None}))
+
+    def test_invalid_host_pattern_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            GuardPolicy(blocked_hosts=frozenset({"bad host"}))
+
+    def test_empty_host_pattern_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            GuardPolicy(allowed_hosts=frozenset({""}))
+
     def test_allowed_ports_are_ints(self):
         policy = GuardPolicy(allowed_ports=frozenset({443, 8443}))
         self.assertIn(443, policy.allowed_ports)
@@ -116,6 +154,21 @@ class PolicyNormalisationTests(GuardTestCase):
         policy = GuardPolicy(blocked_cidrs=("8.8.8.0/24",))
         mapped = ipaddress.ip_address("::ffff:8.8.8.8")
         self.assertEqual(policy.matched_blocked_cidr(mapped), "8.8.8.0/24")
+
+    def test_matched_blocked_cidr_sees_siit_embedded_ipv4(self):
+        policy = GuardPolicy(blocked_cidrs=("8.8.8.0/24",))
+        translated = ipaddress.ip_address("::ffff:0:8.8.8.8")
+        self.assertEqual(policy.matched_blocked_cidr(translated), "8.8.8.0/24")
+
+    def test_matched_blocked_cidr_sees_siit_private_ipv4(self):
+        policy = GuardPolicy(blocked_cidrs=("10.1.0.0/16",))
+        translated = ipaddress.ip_address("::ffff:0:10.1.2.3")
+        self.assertEqual(policy.matched_blocked_cidr(translated), "10.1.0.0/16")
+
+    def test_matched_blocked_cidr_sees_isatap_embedded_ipv4(self):
+        policy = GuardPolicy(blocked_cidrs=("8.8.8.0/24",))
+        isatap = ipaddress.ip_address("2001:4860::5efe:8.8.8.8")
+        self.assertEqual(policy.matched_blocked_cidr(isatap), "8.8.8.0/24")
 
 
 class PolicyBuilderTests(GuardTestCase):

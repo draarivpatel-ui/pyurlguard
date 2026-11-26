@@ -127,8 +127,11 @@ policy = GuardPolicy(
 ```
 
 `*.example.org` matches subdomains but not the apex. An empty allowlist denies
-every host. `None` means no allowlist. The default policy accepts HTTPS only,
-on the scheme default port, with no userinfo.
+every host. `None` means no allowlist. Allowlist and blocklist entries are
+folded to the canonical host form before comparison, so case, trailing dots,
+IDNA spellings, legacy IPv4 forms, and IPv6 spellings all compare equal.
+Blocklist entries also apply to IP literal URLs. The default policy accepts
+HTTPS only, on the scheme default port, with no userinfo.
 
 Useful policy fields:
 
@@ -185,7 +188,7 @@ After installation the same commands are available as `pyurlguard check ...`.
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-The suite contains 327 deterministic tests. It makes no network access and
+The suite contains 355 deterministic tests. It makes no network access and
 runs in well under a second. Tests that involve DNS inject a resolver or patch
 `socket.getaddrinfo`.
 

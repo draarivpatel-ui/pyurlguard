@@ -92,8 +92,18 @@ def _finalize(
             validated.url,
         )
 
+    try:
+        answers = iter(raw_addresses)  # type: ignore[arg-type]
+    except TypeError:
+        raise UrlGuardError(
+            "dns_invalid",
+            "resolver returned a non iterable %s instead of a sequence"
+            % (type(raw_addresses).__name__,),
+            validated.url,
+        )
+
     addresses = []
-    for item in raw_addresses:
+    for item in answers:
         if not isinstance(item, str):
             raise UrlGuardError(
                 "dns_invalid",
@@ -198,8 +208,18 @@ async def resolve_and_validate_async(
         loop = asyncio.get_running_loop()
         raw = await loop.run_in_executor(None, system_resolver, validated.host)
     else:
-        raw = resolver(validated.host)
-        if inspect.isawaitable(raw):
-            raw = await raw
+        # Mirror the synchronous wrapper: resolver failures are untrusted
+        # input too, so they surface as UrlGuardError rather than leaking a
+        # bare socket exception to callers that only catch UrlGuardError.
+        try:
+            raw = resolver(validated.host)
+            if inspect.isawaitable(raw):
+                raw = await raw
+        except UrlGuardError:
+            raise
+        except (socket.gaierror, OSError) as exc:
+            raise UrlGuardError(
+                "dns_failure", "resolution of %r failed: %s" % (validated.host, exc)
+            )
 
     return _finalize(validated, raw, policy)

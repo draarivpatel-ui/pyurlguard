@@ -33,6 +33,8 @@ of a security check we aim to publish a fix or a documented mitigation within
 - Bypasses of scheme, host, port, userinfo, or length checks.
 - Bypasses of the IP range and cloud metadata checks, including alternate
   IPv4 spellings and IPv4 addresses embedded in IPv6 forms.
+- Bypasses of `GuardPolicy.blocked_hosts`, including alternate host spellings
+  and IP literals.
 - Bypasses of `GuardPolicy.blocked_cidrs`, including cross family encodings.
 - Weaknesses in DNS pinning, `ResolvedUrl.verify`, or the resolver contract
   that permit a DNS rebinding attack.
