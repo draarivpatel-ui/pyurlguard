@@ -1,5 +1,7 @@
 # pyurlguard
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/draarivpatel-ui/pyurlguard/badge)](https://scorecard.dev/viewer/?uri=github.com/draarivpatel-ui/pyurlguard)
+
 `pyurlguard` is a zero-dependency URL security library for Python 3.9 and
 newer. It rejects server-side request forgery (SSRF) targets before your code
 opens a socket, and it narrows the DNS rebinding window by returning the exact
