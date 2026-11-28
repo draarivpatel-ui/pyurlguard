@@ -69,6 +69,15 @@ class IPv4RangeTests(GuardTestCase):
     def test_ietf_protocol_assignment_is_blocked(self):
         self.assertBlocked("https://192.0.0.8/", "ip_blocked")
 
+    def test_as112_ipv4_range_is_blocked(self):
+        self.assertBlocked("https://192.31.196.1/", "ip_blocked")
+
+    def test_amt_ipv4_range_is_blocked(self):
+        self.assertBlocked("https://192.52.193.1/", "ip_blocked")
+
+    def test_direct_delegation_as112_ipv4_range_is_blocked(self):
+        self.assertBlocked("https://192.175.48.1/", "ip_blocked")
+
     def test_public_resolver_is_allowed(self):
         self.assertAllowed("https://8.8.8.8/", expected="https://8.8.8.8/")
 

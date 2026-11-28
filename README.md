@@ -190,7 +190,7 @@ After installation the same commands are available as `pyurlguard check ...`.
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-The suite contains 355 deterministic tests. It makes no network access and
+The suite contains 374 deterministic tests. It makes no network access and
 runs in well under a second. Tests that involve DNS inject a resolver or patch
 `socket.getaddrinfo`.
 

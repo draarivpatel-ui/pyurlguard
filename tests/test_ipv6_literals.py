@@ -1,6 +1,8 @@
 """IPv6 range blocking, embedded IPv4 tunnels, and zone identifiers."""
 
-from pyurlguard import GuardPolicy, UrlGuardError, check_ip, validate_url
+import ipaddress
+
+from pyurlguard import GuardPolicy, UrlGuardError, check_ip, classify_ip, validate_url
 
 from _support import GuardTestCase
 
@@ -26,6 +28,80 @@ class IPv6RangeTests(GuardTestCase):
 
     def test_documentation_range_is_blocked(self):
         self.assertBlocked("https://[2001:db8::1]/", "ip_blocked")
+
+    def test_pcp_anycast_is_blocked(self):
+        self.assertBlocked("https://[2001:1::1]/", "ip_blocked")
+
+    def test_turn_anycast_is_blocked(self):
+        self.assertBlocked("https://[2001:1::2]/", "ip_blocked")
+
+    def test_dns_sd_service_registration_anycast_is_blocked(self):
+        self.assertBlocked("https://[2001:1::3]/", "ip_blocked")
+
+    def test_ipv6_benchmarking_range_is_blocked(self):
+        self.assertBlocked("https://[2001:2::1]/", "ip_blocked")
+
+    def test_amt_ipv6_range_is_blocked(self):
+        self.assertBlocked("https://[2001:3::1]/", "ip_blocked")
+
+    def test_as112_ipv6_range_is_blocked(self):
+        self.assertBlocked("https://[2001:4:112::1]/", "ip_blocked")
+
+    def test_deprecated_orchid_range_is_blocked(self):
+        self.assertBlocked("https://[2001:10::1]/", "ip_blocked")
+
+    def test_orchidv2_range_is_blocked(self):
+        self.assertBlocked("https://[2001:20::1]/", "ip_blocked")
+
+    def test_drone_remote_id_range_is_blocked(self):
+        self.assertBlocked("https://[2001:30::1]/", "ip_blocked")
+
+    def test_current_ipv6_documentation_range_is_blocked(self):
+        self.assertBlocked("https://[3fff::1]/", "ip_blocked")
+
+    def test_srv6_range_is_blocked(self):
+        self.assertBlocked("https://[5f00::1]/", "ip_blocked")
+
+    def test_direct_delegation_as112_ipv6_range_is_blocked(self):
+        self.assertBlocked("https://[2620:4f:8000::1]/", "ip_blocked")
+
+    def test_deprecated_site_local_range_is_blocked(self):
+        self.assertBlocked("https://[fec0::1]/", "ip_blocked")
+
+    def test_dummy_ipv6_prefix_is_blocked(self):
+        self.assertBlocked("https://[100:0:0:1::1]/", "ip_blocked")
+
+    def test_unassigned_ietf_protocol_assignment_space_is_blocked(self):
+        for address in (
+            "2001:1::4",
+            "2001:5::1",
+            "2001:f::1",
+            "2001:40::1",
+            "2001:100::1",
+            "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
+        ):
+            with self.subTest(address=address):
+                self.assertBlocked("https://[%s]/" % address, "ip_blocked")
+
+    def test_pinned_iana_protocol_assignment_entries_are_blocked(self):
+        pinned_iana_snapshot_2025_10_09 = (
+            "2001::/23",
+            "2001::/32",
+            "2001:1::1/128",
+            "2001:1::2/128",
+            "2001:1::3/128",
+            "2001:2::/48",
+            "2001:3::/32",
+            "2001:4:112::/48",
+            "2001:10::/28",
+            "2001:20::/28",
+            "2001:30::/28",
+        )
+        for cidr in pinned_iana_snapshot_2025_10_09:
+            network = ipaddress.IPv6Network(cidr)
+            for address in (network.network_address, network.broadcast_address):
+                with self.subTest(cidr=cidr, address=str(address)):
+                    self.assertIsNotNone(classify_ip(address), cidr)
 
     def test_discard_range_is_blocked(self):
         self.assertBlocked("https://[100::1]/", "ip_blocked")
